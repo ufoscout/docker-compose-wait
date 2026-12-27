@@ -151,9 +151,28 @@ pub fn parse_command<S: Into<String>>(
     )))
 }
 
+fn wait_host(value: &str) -> &str {
+    let Some((_, url)) = value.trim().split_once("://") else {
+        return value.trim();
+    };
+    let authority = url.split(['/', '?', '#']).next().unwrap_or_default();
+    let address = authority.rsplit('@').next().unwrap_or_default();
+    assert!(
+        address
+            .rsplit_once(':')
+            .is_some_and(|(host, port)| { !host.is_empty() && port.parse::<u16>().is_ok() }),
+        "WAIT_HOSTS URLs require a host and an explicit port"
+    );
+    address
+}
+
 pub fn config_from_env() -> Config {
     Config {
-        hosts: env_reader::env_var("WAIT_HOSTS", "".to_string()),
+        hosts: env_reader::env_var("WAIT_HOSTS", "".to_string())
+            .split(',')
+            .map(wait_host)
+            .collect::<Vec<_>>()
+            .join(","),
         paths: env_reader::env_var("WAIT_PATHS", "".to_string()),
         command: parse_command(env_reader::env_var("WAIT_COMMAND", "".to_string()))
             .expect("failed to parse command value from environment"),
@@ -236,6 +255,30 @@ mod test {
         assert_eq!(5, config.tcp_connection_timeout);
         assert_eq!(0, config.wait_before);
         assert_eq!(10, config.wait_after);
+    }
+
+    #[test]
+    fn should_extract_addresses_from_connection_urls() {
+        let _guard = TEST_MUTEX.lock().unwrap();
+        set_env(
+            "cache:6379, postgres://user:pass@database:5432/app?ssl=true, http://[::1]:8080#health",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+        );
+        assert_eq!(
+            "cache:6379,database:5432,[::1]:8080",
+            config_from_env().hosts
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "WAIT_HOSTS URLs require a host and an explicit port")]
+    fn should_reject_urls_without_a_port() {
+        wait_host("postgres://user:pass@database/app");
     }
 
     #[test]
