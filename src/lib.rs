@@ -151,7 +151,7 @@ pub fn parse_command<S: Into<String>>(
     )))
 }
 
-fn wait_host(value: &str) -> &str {
+fn wait_host(position: usize, value: &str) -> &str {
     let Some((_, url)) = value.trim().split_once("://") else {
         return value.trim();
     };
@@ -161,18 +161,24 @@ fn wait_host(value: &str) -> &str {
         address
             .rsplit_once(':')
             .is_some_and(|(host, port)| { !host.is_empty() && port.parse::<u16>().is_ok() }),
-        "WAIT_HOSTS URLs require a host and an explicit port"
+        // Do not print the entry itself, it could contain credentials
+        "Invalid WAIT_HOSTS entry at position {position}: URLs require a host and an explicit port"
     );
     address
 }
 
+fn parse_hosts(hosts: &str) -> String {
+    hosts
+        .split(',')
+        .enumerate()
+        .map(|(index, value)| wait_host(index + 1, value))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 pub fn config_from_env() -> Config {
     Config {
-        hosts: env_reader::env_var("WAIT_HOSTS", "".to_string())
-            .split(',')
-            .map(wait_host)
-            .collect::<Vec<_>>()
-            .join(","),
+        hosts: parse_hosts(&env_reader::env_var("WAIT_HOSTS", "".to_string())),
         paths: env_reader::env_var("WAIT_PATHS", "".to_string()),
         command: parse_command(env_reader::env_var("WAIT_COMMAND", "".to_string()))
             .expect("failed to parse command value from environment"),
@@ -276,9 +282,82 @@ mod test {
     }
 
     #[test]
-    #[should_panic(expected = "WAIT_HOSTS URLs require a host and an explicit port")]
-    fn should_reject_urls_without_a_port() {
-        wait_host("postgres://user:pass@database/app");
+    #[should_panic(
+        expected = "Invalid WAIT_HOSTS entry at position 2: URLs require a host and an explicit port"
+    )]
+    fn should_report_the_position_of_urls_without_a_port() {
+        parse_hosts("cache:6379, postgres://user:pass@database/app");
+    }
+
+    #[test]
+    fn parse_hosts_returns_empty_string_when_no_hosts() {
+        for hosts in ["", " \t\n"] {
+            assert_eq!("", parse_hosts(hosts));
+        }
+    }
+
+    #[test]
+    fn parse_hosts_keeps_host_port_pairs() {
+        assert_eq!("cache:6379", parse_hosts("cache:6379"));
+        assert_eq!(
+            "cache:6379,database:5432",
+            parse_hosts("cache:6379,database:5432")
+        );
+    }
+
+    #[test]
+    fn parse_hosts_discards_whitespace_around_entries() {
+        assert_eq!(
+            "cache:6379,database:5432,web:80",
+            parse_hosts("  cache:6379 ,\tdatabase:5432,  http://web:80/  ")
+        );
+    }
+
+    #[test]
+    fn parse_hosts_extracts_the_address_from_urls() {
+        for url in [
+            "postgres://database:5432",
+            "postgres://database:5432/app",
+            "postgres://database:5432?ssl=true",
+            "postgres://database:5432#fragment",
+            "postgres://user@database:5432/app",
+            "postgres://user:pass@database:5432/app?ssl=true",
+            "postgres://user:p@ss@database:5432/app",
+            "postgres://user:p%2Css@database:5432/app",
+            "jdbc:postgresql://database:5432/app",
+        ] {
+            assert_eq!("database:5432", parse_hosts(url), "url: {url}");
+        }
+    }
+
+    #[test]
+    fn parse_hosts_supports_ipv6_urls() {
+        assert_eq!("[::1]:8080", parse_hosts("http://user:pass@[::1]:8080/"));
+    }
+
+    #[test]
+    fn parse_hosts_rejects_urls_without_a_valid_host_and_port() {
+        for url in [
+            "http://",
+            "http://web",
+            "http://web/path:80",
+            "http://web:",
+            "http://web:port",
+            "http://web:65536",
+            "http://:80",
+            "http://user:80@web",
+        ] {
+            let result = std::panic::catch_unwind(|| parse_hosts(url));
+            assert!(result.is_err(), "url should be rejected: {url}");
+        }
+    }
+
+    #[test]
+    fn parse_hosts_splits_on_commas_inside_urls() {
+        assert_eq!(
+            "mongo1:27017,mongo2:27017/app",
+            parse_hosts("mongodb://user:pass@mongo1:27017,mongo2:27017/app")
+        );
     }
 
     #[test]
