@@ -67,7 +67,7 @@ services:
       WAIT_HOSTS: postgres:5432, mysql:3306, mongo:27017
 ```
 
-When docker-compose is started (or Kubernetes or docker stack or whatever), your application will be started only when all the pairs host:port in the WAIT_HOSTS variable are available.
+When docker-compose is started (or Kubernetes or docker stack or whatever), your application will be started only when all the hosts in the WAIT_HOSTS variable are available.
 The WAIT_HOSTS environment variable is not mandatory, if not declared, the script executes without waiting.
 
 If you want to use the script directly in docker-compose.yml instead of the Dockerfile, please note that the `command:` configuration option is limited to a single command so you should wrap in a `sh` call. For example:
@@ -77,6 +77,25 @@ command: sh -c "/wait && /MySuperApp.sh"
 ```
 
 This is discussed further [here](https://stackoverflow.com/questions/30063907/using-docker-compose-how-to-execute-multiple-commands) and [here](https://github.com/docker/compose/issues/2033).
+
+## Using connection URLs
+
+Entries in WAIT_HOSTS can be `host:port` pairs, connection URLs, or a mix of both:
+
+```yaml
+WAIT_HOSTS: postgres://user:pass@postgres:5432/mydb?ssl=true, redis://redis:6379/0, mysql:3306
+```
+
+Only the host and port are used, so the example above waits for `postgres:5432`, `redis:6379` and `mysql:3306`. The port is mandatory: a URL without one, such as `postgres://postgres/mydb`, makes `wait` exit with an error.
+
+WAIT_HOSTS is split on commas before the URLs are parsed, so a URL must not contain any. List the hosts of a multi-host URL separately, and percent-encode special characters in credentials (`,` as `%2C`, `/` as `%2F`, `?` as `%3F`, `#` as `%23`); otherwise `wait` may check the wrong host and print part of the password in the logs:
+
+```yaml
+# Wrong
+WAIT_HOSTS: mongodb://user:pa,ss@mongo1:27017,mongo2:27017/mydb
+# Right
+WAIT_HOSTS: mongodb://user:pa%2Css@mongo1:27017/mydb, mongo2:27017
+```
 
 ## Usage in images that do not have a shell
 
@@ -105,7 +124,7 @@ ENTRYPOINT ["/wait"]
 The behaviour of the wait utility can be configured with the following environment variables:
 
 - _WAIT_LOGGER_LEVEL_ : the output logger level. Valid values are: _debug_, _info_, _error_, _off_. the default is _debug_. 
-- _WAIT_HOSTS_: comma-separated list of pairs host:port for which you want to wait.
+- _WAIT_HOSTS_: comma-separated list of `host:port` pairs or [connection URLs](#using-connection-urls) for which you want to wait.
 - _WAIT_PATHS_: comma-separated list of paths (i.e. files or directories) on the local filesystem for which you want to wait until they exist.
 - _WAIT_COMMAND_: command and arguments to run once waiting completes. The invoked command will completely replace the `wait` process. The default is none.
 - _WAIT_TIMEOUT_: max number of seconds to wait for all the hosts/paths to be available before failure. The default is 30 seconds.
