@@ -19,22 +19,13 @@ mod test {
 
     #[test]
     fn should_return_an_env_variable() {
-        let mut env_key = String::from("");
-        let mut env_value = String::from("");
+        // PATH is always set and, unlike the WAIT_* variables, no other test changes it
+        let env_key = "PATH";
+        let env_value = env::var(env_key).unwrap();
 
-        for (key, value) in env::vars() {
-            // println!("Variable found [{}]: [{}]", key, value);
-            if !value.trim().is_empty() {
-                env_key = key;
-                env_value = value;
-            }
-        }
-
-        println!("Result Variable [{}]: [{}]", env_key, env_value);
-
-        assert!(env_var_exists(&env_key));
+        assert!(env_var_exists(env_key));
         assert_ne!(env_value, String::from(""));
-        assert_eq!(env_value, env_var(&env_key, String::from("")));
+        assert_eq!(env_value, env_var(env_key, String::from("")));
     }
 
     #[test]

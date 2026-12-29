@@ -219,13 +219,8 @@ fn to_int(number: &str, default: u64) -> u64 {
 #[cfg(test)]
 mod test {
     use super::*;
-    use lazy_static::*;
+    use serial_test::serial;
     use std::env;
-    use std::sync::Mutex;
-
-    lazy_static! {
-        static ref TEST_MUTEX: Mutex<()> = Mutex::new(());
-    }
 
     #[test]
     fn should_return_int_value() {
@@ -252,8 +247,8 @@ mod test {
     }
 
     #[test]
+    #[serial]
     fn config_should_use_default_values() {
-        let _guard = TEST_MUTEX.lock().unwrap();
         set_env("", "", "10o", "10", "", "abc", "");
         let config = config_from_env();
         assert_eq!("".to_string(), config.hosts);
@@ -264,8 +259,8 @@ mod test {
     }
 
     #[test]
+    #[serial]
     fn should_extract_addresses_from_connection_urls() {
-        let _guard = TEST_MUTEX.lock().unwrap();
         set_env(
             "cache:6379, postgres://user:pass@database:5432/app?ssl=true, http://[::1]:8080#health",
             "",
@@ -361,8 +356,8 @@ mod test {
     }
 
     #[test]
+    #[serial]
     fn should_get_config_values_from_env() {
-        let _guard = TEST_MUTEX.lock().unwrap();
         set_env("localhost:1234", "20", "2", "3", "4", "23", "");
         let config = config_from_env();
         assert_eq!("localhost:1234".to_string(), config.hosts);
@@ -374,8 +369,8 @@ mod test {
     }
 
     #[test]
+    #[serial]
     fn should_get_default_config_values() {
-        let _guard = TEST_MUTEX.lock().unwrap();
         set_env("localhost:1234", "", "", "", "", "", "");
         let config = config_from_env();
         assert_eq!("localhost:1234".to_string(), config.hosts);
@@ -388,8 +383,8 @@ mod test {
 
     #[test]
     #[should_panic]
+    #[serial]
     fn should_panic_when_given_an_invalid_command() {
-        let _guard = TEST_MUTEX.lock().unwrap();
         set_env("", "", "", "", "", "", "a 'b");
         config_from_env();
     }
