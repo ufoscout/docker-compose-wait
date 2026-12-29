@@ -22,19 +22,18 @@ jobs:
           - { name: armv7, target: armv7-unknown-linux-musleabihf }
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - name: Setup Rust
-        uses: actions-rs/toolchain@v1
+      - uses: actions/checkout@v7
+      - name: Install rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: stable
+          components: clippy, rustfmt
           target: ${{ matrix.arch.target }}
-          override: true
-      - name: Build
-        uses: actions-rs/cargo@v1
+      - name: Install cross
+        uses: taiki-e/install-action@v2
         with:
-          command: build
-          args: --release --target=${{ matrix.arch.target }}
-          use-cross: true
+          tool: cross
+      - name: Build
+        run: cross build --locked --release --target=${{ matrix.arch.target }}
       - name: Copy and prepare default artifact for release
         if: matrix.arch.name == 'x86_64'
         run: |
@@ -46,29 +45,43 @@ jobs:
             cp "target/${{ matrix.arch.target }}/release/wait" "target/artifacts/wait_${{ matrix.arch.name }}"
             echo "Artifacts list:"
             ls -latr target/artifacts/*
-      - name: Release
-        uses: softprops/action-gh-release@v1
-        with:
-          files: target/artifacts/*
       - name: Upload artifacts
-        uses: actions/upload-artifact@v2
+        uses: actions/upload-artifact@v7
         with:
-          name: wait
+          # Artifact names must be unique, so each architecture has its own
+          name: wait_${{ matrix.arch.name }}
           path: target/artifacts/*
+  # A single job publishes all the files, parallel jobs could conflict on the same release
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: wait_*
+          path: artifacts
+          merge-multiple: true
+      - name: Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: artifacts/*
+          fail_on_unmatched_files: true
   docker:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Download artifact
-        uses: actions/download-artifact@v2
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
         with:
-          name: wait
+          pattern: wait_*
+          merge-multiple: true
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v2
+        uses: docker/setup-qemu-action@v4
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
+        uses: docker/setup-buildx-action@v4
       - name: Log in to the Container registry
-        uses: docker/login-action@v2
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -88,7 +101,7 @@ jobs:
           EOF
       - name: Docker metadata
         id: docker-metadata
-        uses: docker/metadata-action@v4
+        uses: docker/metadata-action@v6
         with:
           images: |
             ghcr.io/${{ github.repository }}
@@ -96,7 +109,7 @@ jobs:
             type=semver,pattern={{version}}${{ github.event_name == 'workflow_dispatch' && format(',value={0}', github.event.inputs.version) || '' }}
             type=semver,pattern={{major}}.{{minor}}${{ github.event_name == 'workflow_dispatch' && format(',value={0}', github.event.inputs.version) || '' }}
       - name: Build and push Docker image
-        uses: docker/build-push-action@v4
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64, linux/arm64, linux/arm/v7
