@@ -247,10 +247,10 @@ fn should_wait_for_multiple_paths() {
     thread::spawn(move || {
         thread::sleep(time::Duration::from_millis(100));
         create_dir_all(&path_1).unwrap();
-        println!("Directory created: [{}]", &path_1);
+        println!("Directory created: [{}]", path_1);
         thread::sleep(time::Duration::from_millis(10));
         File::create(&path_2).unwrap();
-        println!("File created: [{}]", &path_2);
+        println!("File created: [{}]", path_2);
     });
 
     wait::wait(
@@ -298,10 +298,10 @@ fn should_wait_for_multiple_hosts_and_paths() {
     thread::spawn(move || {
         thread::sleep(time::Duration::from_millis(100));
         create_dir_all(&path_1).unwrap();
-        println!("Directory created: [{}]", &path_1);
+        println!("Directory created: [{}]", path_1);
         thread::sleep(time::Duration::from_millis(10));
         File::create(&path_2).unwrap();
-        println!("File created: [{}]", &path_2);
+        println!("File created: [{}]", path_2);
     });
 
     wait::wait(
@@ -375,7 +375,7 @@ fn should_fail_if_not_all_paths_are_available() {
     thread::spawn(move || {
         thread::sleep(time::Duration::from_millis(100));
         create_dir_all(&path_1).unwrap();
-        println!("Directory created: [{}]", &path_1);
+        println!("Directory created: [{}]", path_1);
     });
 
     wait::wait(
